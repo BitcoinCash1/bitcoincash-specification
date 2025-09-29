@@ -51,6 +51,14 @@ For example, a locking script may be longer than 10,000 bytes, but it would be u
 
 ## Operation codes (opcodes)
 
+<style>
+	table th:first-child,
+	table td:first-child
+	{
+		width: fit-content;
+	}
+</style>
+
 The table below lists the currently allocated op codes.  Op codes marked with **(ignored)** are permitted but will do nothing when executed.
 Op codes marked with **(disabled)** are permitted in scripts so long as they are not executed.
 Op codes marked with **(do not use)** are disallowed and will make a transaction invalid merely be being present.
