@@ -57,6 +57,17 @@ For example, a locking script may be longer than 10,000 bytes, but it would be u
 	{
 		width: fit-content;
 	}
+
+	table th,
+	table td
+	{
+		font-size: smaller;
+	}
+
+	table a
+	{
+		font-size: inherit;
+	}
 </style>
 
 The table below lists the currently allocated op codes.  Op codes marked with **(ignored)** are permitted but will do nothing when executed.
