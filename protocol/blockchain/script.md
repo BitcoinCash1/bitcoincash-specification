@@ -132,7 +132,7 @@ Op codes marked with **(do not use)** are disallowed and will make a transaction
 | ---------- | ----------------- | ------------- | ---------- | ------------------------- | ----------------------------------------------------------------- |
 | 0x7e       | OP_CAT            | a b           | c          | 100 + a.length + b.length | Concatenates two byte sequences                                   |
 | 0x7f       | OP_SPLIT          | x n           | x1 x2      | 100 + a.length + b.length | Splits byte sequence *x* at position *n*. Known as OP_SUBSTR before 2018-05-15. |
-| 0x80       | OP_NUM2BIN        | a             | b          | 100 + b.length            | Converts numeric value *a* into byte sequence of length *b*. Known as OP_LEFT before 2018-05-15. |
+| 0x80       | OP_NUM2BIN        | a b           | c          | 100 + b.length            | Converts numeric value *a* into byte sequence of length *b*. Known as OP_LEFT before 2018-05-15. |
 | 0x81       | OP_BIN2NUM        | a             | b          | 100 + b.length            | Converts byte sequence *x* into a numeric value. Known as OP_RIGHT before 2018-05-15. |
 | 0x82       | OP_SIZE           | a             | a b        | 100 + b.length            | Pushes the byte length of the top element of the stack (without popping it). |
 | 0xbc       | OP_REVERSEBYTES   | a             | b          | 100 + b.length            | Reverses the order of the bytes in byte sequence *x* so that the first byte is now its last byte, the second is now its second-to-last, and so forth. Enabled in [HF-20200515](/protocol/forks/hf-20200515). |
