@@ -13,8 +13,8 @@ This page will focus on how the scripts are run, what they are capable of, and w
 ## Script Execution
 
 Scripts are executed using a stack-based memory model and have an intentionally restricted set of available operations.
-Unlike the common general-purpose programming languages your are probably aware of, Script (the term for the language itself) does not allow for loops, persistent state/memory across script executions, or the definition of functions.
-Instead, scripts are expected to contain whatever data they need and use the available operations to prove transaction validity.
+Unlike the common general-purpose programming languages your are probably aware of, Script (the term for the language itself) does not allow persistent state/memory across script executions, but state can be carried in token commitments to achieve transferrable local state without the performance implications of a global state system.
+Successful scripts evaluation is used to prove transaction validity.
 
 ### Features
 
@@ -95,11 +95,14 @@ Op codes marked with **(do not use)** are disallowed and will make a transaction
 | 0x61 | OP_NOP    |                                        |                  | 100  | Does nothing.              |
 | 0x63 | OP_IF     | IF [statements] ENDIF                  |                  | 100  | If the top stack value is not False, the statements are executed. The top stack value is removed. |
 | 0x64 | OP_NOTIF  | NOTIF [statements] ENDIF               |                  | 100  | If the top stack value is False, the statements are executed. The top stack value is removed. |
+| 0x65 | OP_BEGIN  |                                        |                  | 100  | Push the current instruction pointer index to the control stack as an integer (to be read by OP_UNTIL). |
+| 0x66 | OP_UNTIL  | a                                      |                  | 100  | Pop the top item from the control stack (if the control value is not an integer, error). Add the difference between the control value and the current instruction pointer index to the repeated bytes counter, if the sum of the repeated bytes counter and the active bytecode length is greater than the maximum bytecode length, error. Pop the top item from the stack, if the value is not truthy, move the instruction pointer to the control value (and re-evaluate the OP_BEGIN). |
 | 0x67 | OP_ELSE   | IF/NOTIF [...] ELSE [statements] ENDIF |                  | 100  | If the preceding OP_IF or OP_NOTIF or OP_ELSE was not executed then these statements are and if the preceding OP_IF or OP_NOTIF or OP_ELSE was executed then these statements are not. |
 | 0x68 | OP_ENDIF  | IF [statements] ENDIF                  |                  | 100  | Ends an if/else block. All blocks must end, or the transaction is **marked as invalid**. An OP_ENDIF without OP_IF earlier is also **invalid**. |
 | 0x69 | OP_VERIFY | true / false                           | Nothing / *fail* | 100  | **Marks transaction as invalid** if top stack value is not true. The top stack value is removed. |
 | 0x6a | OP_RETURN |                                        | *fail*           | 100  | **Marks the output as unspendable**. Since [Bitcoin Core 0.9](https://bitcoin.org/en/release/v0.9.0#opreturn-and-data-in-the-block-chain), a standard way of attaching extra data to transactions is to add a zero-value output with a scriptPubKey consisting of OP_RETURN followed by data. Such outputs are provably unspendable and specially discarded from storage in the UTXO set, reducing their cost to the network. Current [standard relay rules](https://reference.cash/protocol/blockchain/transaction-validation/network-level-validation-rules/) on the Bitcoin Cash network allow any number of outputs with OP_RETURN, that contains any sequence of push statements (or OP_RESERVED) after the OP_RETURN provided the total scriptPubKey length is at most 223 bytes. |
-
+| 0x89 | OP_DEFINE | a b                                    |                    | 100 | Pop the top item from the stack to interpret as a function identifier (byte length of 0 to 7, inclusive). Pop the next item from the stack (the function body), and save it to the function table at the index equal to the function identifier. If that function index is out of range or already defined, error. |
+| 0x8a | OP_INVOKE | a                                      |                    | 100 | Pop the top item from the stack to interpret as a function table index (byte length of 0 to 7, inclusive). If no function is defined at that index, error. Preserve the active bytecode at the top of the control stack, then evaluate the function body at that function table index as if it were the active bytecode (without resetting the stack, alternate stack, or evaluation limits). When the evaluation is complete, restore the original bytecode and continue evaluation after the OP_INVOKE instruction. If the bytecode is malformed, error. |
 
 ### Stack
 
@@ -142,14 +145,14 @@ Op codes marked with **(do not use)** are disallowed and will make a transaction
 
 | Codepoint  | Opcode            | Input         | Output                | Cost               | Description                                                      |
 | ---------- | ----------------- | ------------- | --------------------- | ------------------ | ----------------------------------------------------------------- |
-| 0x83       | OP_INVERT         | N/A           | N/A                   | 0                  | **DISABLED**                                                     |
+| 0x83       | OP_INVERT         | a             | b                     | 100                | Pop the top item from the stack. Invert (bitwise "NOT") each byte of the item, then push the result to the stack. |
 | 0x84       | OP_AND            | a b           | c                     | 100 + c.length     | Boolean *AND* between each bit of the inputs                      |
 | 0x85       | OP_OR             | a b           | c                     | 100 + c.length     | Boolean *OR* between each bit of the inputs.                      |
 | 0x86       | OP_XOR            | a b           | c                     | 100 + c.length     | Boolean *EXCLUSIVE OR* between each bit of the inputs.            |
 | 0x87       | OP_EQUAL          | a b           | true &#124; false     | 100 &#124; 100 + 1 | Returns 1 if the inputs are exactly equal, 0 otherwise.           |
 | 0x88       | OP_EQUALVERIFY    | a b           | Nothing &#124; *fail* | 100 + 1            | Same as OP_EQUAL, but runs OP_VERIFY afterward.                   |
-
-
+| 0x98       | OP_LSHIFTBIN      | a b           | c                     | 100                | Pop the top item from the stack as a bit count (VM number). Pop the next item from the stack as the binary data to shift. Perform a fixed-length, logical left shift of the data by the bit count, shifting-in `0` bits from the right and dropping shifted-out bits on the left, then push the result to the stack. |
+| 0x99       | OP_RSHIFTBIN      | a b           | c                     | 100                | Pop the top item from the stack as a bit count (VM number). Pop the next item from the stack as the binary data to shift. Perform a fixed-length, logical right shift of the data by the bit count, shifting-in `0` bits from the left and dropping shifted-out bits on the right, then push the result to the stack. |
 ### Arithmetic
 
 Numeric opcodes (OP_1ADD, etc.) are restricted to operating on 8-byte signed "Script Number" integers, enabled in [HF-20220515](/protocol/forks/hf-20220515).
@@ -160,8 +163,6 @@ If an operation [overflows or underflows](protocol/forks/chips/2022-05-bigger-sc
 | ---------- | ---------------------- | ------------- | --------------------- | --------------------------------------------- | ---------------------------------------------------- |
 | 0x8b       | OP_1ADD                | a             | b                     | 100 + (2 * b.length)                          | 1 is added to the input.                             |
 | 0x8c       | OP_1SUB                | a             | b                     | 100 + (2 * b.length)                          | 1 is subtracted from the input.                      |
-| 0x8d       | OP_2MUL                | a             | b                     | 0                                             | The input is multiplied by 2. **DISABLED**           |
-| 0x8e       | OP_2DIV                | a             | b                     | 0                                             | The input is divided by 2. **DISABLED**              |
 | 0x8f       | OP_NEGATE              | a             | b                     | 100 + (2 * b.length)                          | The sign of the input is flipped.                    |
 | 0x90       | OP_ABS                 | a             | b                     | 100 + (2 * b.length)                          | The input is made positive.                          |
 | 0x91       | OP_NOT                 | a             | true &#124; false     | 100 &#124; 100 + 1                            | If the input is 0 or 1, it is flipped. Otherwise the output will be 0. |
@@ -171,8 +172,8 @@ If an operation [overflows or underflows](protocol/forks/chips/2022-05-bigger-sc
 | 0x95       | OP_MUL                 | a b           | c                     | 100 + (2 * c.length) + (a.length * b.length)  | *a* is multiplied by *b*. Enabled in [HF-20220515](/protocol/forks/hf-20220515). |
 | 0x96       | OP_DIV                 | a b           | c                     | 100 + (2 * c.length) + (a.length * b.length)  | *a* is [divided](/protocol/blockchain/script/integer-division) by *b*. |
 | 0x97       | OP_MOD                 | a b           | c                     | 100 + (2 * c.length) + (a.length * b.length)  | Returns the remainder after *a* is [divided](/protocol/blockchain/script/integer-division) by *b*. |
-| 0x98       | OP_LSHIFT              | a b           | c                     | 0                                             | Shifts *a* left *b* bits, preserving sign. **DISABLED** |
-| 0x99       | OP_RSHIFT              | a b           | c                     | 0                                             | Shifts *a* right *b* bits, preserving sign. **DISABLED** |
+| 0x8d       | OP_LSHIFTNUM      | a b           | c                     | 100                | Pop the top item from the stack as a bit count (VM number). Pop the next item from the stack as the value (VM number) to shift. Perform an arithmetic left shift of the value by the bit count (`result = value * (2 ^ bit_count)`), then push the result to the stack. |
+| 0x8e       | OP_RSHIFTNUM      | a b           | c                     | 100                | Pop the top item from the stack as a bit count (VM number). Pop the next item from the stack as the value (VM number) to shift. Perform an arithmetic right shift of the value by the bit count (`result = value / (2 ^ bit_count)`) rounding towards negative infinity, then push the resulting VM number to the stack. |
 | 0x9a       | OP_BOOLAND             | a b           | true &#124; false     | 100 &#124; 100 + 1                            | If both *a* and *b* are not 0, the output is 1. Otherwise 0. |
 | 0x9b       | OP_BOOLOR              | a b           | true &#124; false     | 100 &#124; 100 + 1                            | If *a* or *b* is not 0, the output is 1. Otherwise 0. |
 | 0x9c       | OP_NUMEQUAL            | a b           | true &#124; false     | 100 &#124; 100 + 1                            | Returns 1 if the numbers are equal, 0 otherwise.      |
@@ -255,9 +256,5 @@ Please help improve this article by categorizing and describing the following op
 | --------- | ---------------- | ----- | ------ | ---- | ------------------------------------------------------------------------ |
 | 0x50      | OP_RESERVED      |       |        | 0    | **(disabled)**                                                           |
 | 0x62      | OP_VER           |       |        | 0    | **(disabled)**                                                           |
-| 0x65      | OP_VERIF         |       |        | 0    | **(do not use)**                                                         |
-| 0x66      | OP_VERNOTIF      |       |        | 0    | **(do not use)**                                                         |
-| 0x89      | OP_RESERVED1     |       |        | 0    | **(do not use)**                                                         |
-| 0x8a      | OP_RESERVED2     |       |        | 0    | **(do not use)**                                                         |
 | 0xbd-0xff | Unused           |       |        | 0    | **(disabled)**                                                           |
 
